@@ -1,0 +1,8 @@
+{
+  "name": "crack-it",
+  "private": true,
+  "description": "Notebook and coach for a two-player number guessing game (offline iPhone web app).",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
