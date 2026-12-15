@@ -274,6 +274,19 @@ h1, h2, p { margin: 0; }
 .warn h2 { font-size: 17px; font-weight: 700; color: var(--eg); }
 .warn p { font-size: 14px; line-height: 1.45; color: var(--muted); }
 .warn .btn { height: 48px; font-size: 16px; box-shadow: none; background: var(--eg); color: var(--white); }
+.warn .btn.btn-quiet { height: 44px; font-size: 15px; background: var(--white); color: var(--eg); }
+.fix-list { display: flex; flex-direction: column; gap: 8px; }
+.fix-item { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--bg); }
+.fix-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.fix-title { font-size: 14px; color: var(--muted); }
+.fix-title b { color: var(--eg); font-size: 15px; }
+.fix-title span { white-space: nowrap; }
+.fix-digits { font-family: var(--display); font-weight: 700; font-size: 17px; letter-spacing: .02em; }
+.fix-btn {
+  flex-shrink: 0; height: 40px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--eg);
+  background: var(--eg); color: var(--white); font-size: 15px; font-weight: 700; transition: transform 90ms ease;
+}
+.fix-btn:active { transform: translateY(2px); }
 
 /* ---------- Guess list ---------- */
 .list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 2px; }

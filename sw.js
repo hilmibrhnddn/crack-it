@@ -1,5 +1,5 @@
 /* Keeps a copy of the whole app on the phone so it opens with no internet. */
-const CACHE = 'crackit-v1';
+const CACHE = 'crackit-v2';
 const FILES = [
   './',
   'index.html',
@@ -16,7 +16,7 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

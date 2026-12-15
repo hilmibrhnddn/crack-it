@@ -11,6 +11,8 @@ The app is for one player. It keeps your number hidden (hold to peek), logs your
 - **Clue on:** the coach names your best next guess and how far it should narrow things down.
 - **Clue off:** no answer given. You see how many numbers still fit your notes, a digit board showing which digits
   are likely, maybe, long shots or ruled out in each spot, and a check on your own guess (does it fit your notes, how strong is it).
+- **Misheard a score?** Tap that guess in "Your guesses" and pick the score she really meant; the coach redoes its sums.
+  If no number fits your notes any more, the app lists the guesses whose score, if it were different, would make them fit again.
 
 Everything stays on the phone. It works with no internet once installed.
 
@@ -43,6 +45,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 npm test                      # solver tests (Node 18+)
 ```
 
-When you change any file, bump `CACHE` in `sw.js` (e.g. `crackit-v2`) so installed phones pick up the new version.
+When you change any file, bump `CACHE` in `sw.js` (e.g. `crackit-v3`) so installed phones pick up the new version.
+An open page reloads itself once when the update takes over.
 
 Fonts: Bricolage Grotesque and Inter, both under the SIL Open Font License (see `fonts/`).

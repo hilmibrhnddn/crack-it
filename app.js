@@ -332,10 +332,26 @@
   }
 
   function contradictionCard() {
+    const fixes = (analysis && analysis.fixes) || [];
+    if (!fixes.length) {
+      return `<section class="warn" role="alert">
+        <h2>No number fits all your notes</h2>
+        <p>More than one score may be off. Check your last few with her, or undo your last guess and log it again.</p>
+        <button type="button" class="btn" data-action="undo">${ico.undo} Undo last guess</button>
+      </section>`;
+    }
+    const items = fixes.map((f) => `<div class="fix-item">
+        <div class="fix-text">
+          <div class="fix-title"><b>Guess ${f.index + 1}</b> <span>· You logged ${f.from}</span></div>
+          <div class="fix-digits">${state.history[f.index].guess.split('').join(' ')}</div>
+        </div>
+        <button type="button" class="fix-btn" data-action="apply-fix" data-i="${f.index}" data-n="${f.to}">Make it ${f.to}</button>
+      </div>`).join('');
     return `<section class="warn" role="alert">
       <h2>No number fits all your notes</h2>
-      <p>One of the scores is probably off. Check with her, or undo your last guess and log it again.</p>
-      <button type="button" class="btn" data-action="undo">${ico.undo} Undo last guess</button>
+      <p>One score is probably off. Ask her to recheck these guesses. Fixing any one of them makes your notes fit again.</p>
+      <div class="fix-list">${items}</div>
+      <button type="button" class="btn btn-quiet" data-action="undo">Undo last guess instead</button>
     </section>`;
   }
 
@@ -683,6 +699,12 @@
     },
     'fix-score'(el) { if (state.fix) set({ fix: Object.assign({}, state.fix, { score: +el.dataset.n }) }); },
     'close-fix'() { set({ fix: null }); },
+    'apply-fix'(el) {
+      const index = +el.dataset.i;
+      const to = +el.dataset.n;
+      if (!(index >= 0 && index < state.history.length) || !(to >= 0 && to < state.rules.length)) return;
+      applyFix(index, to);
+    },
     'save-fix'() {
       const f = state.fix;
       if (!f || f.score == null || f.score === state.history[f.index].score) return;
@@ -756,6 +778,14 @@
   render();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // When an update takes over an open page, reload once so the new version shows straight away.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
   }
 })();
