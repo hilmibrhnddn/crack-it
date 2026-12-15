@@ -17,6 +17,7 @@
       history: [],                // [{ guess, score }]
       clue: true,
       sheet: null,                // { guess, score, editing }
+      fix: null,                  // { index, score }: fixing the score of a logged guess
       menu: null,                 // null | 'main' | 'confirm-new'
       lostCount: null             // how many numbers still fitted when she won
     };
@@ -25,7 +26,11 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (s && s.rules && Array.isArray(s.history)) return Object.assign(fresh(), s, { menu: null });
+      if (s && s.rules && Array.isArray(s.history)) {
+        const st = Object.assign(fresh(), s, { menu: null });
+        if (st.fix && !(st.fix.index >= 0 && st.fix.index < st.history.length)) st.fix = null;
+        return st;
+      }
     } catch (e) { /* start fresh */ }
     return fresh();
   }
@@ -185,14 +190,14 @@
     return `<button type="button" role="switch" class="switch${small ? ' switch-sm' : ''}" aria-checked="${on}" aria-label="${label}" data-action="${action}"></button>`;
   }
 
-  function entryTiles(value, L, popIndex) {
+  function entryTiles(value, L, popIndex, extra) {
     const tiles = range(L).map((i) => {
       const d = value[i];
       if (d !== undefined) return `<div class="tile${i === popIndex ? ' pop' : ''}">${d}</div>`;
       if (i === value.length) return '<div class="tile cursor" aria-hidden="true"></div>';
       return '<div class="tile empty" aria-hidden="true"></div>';
     }).join('');
-    return `<div class="tiles" data-len="${L}" aria-label="${value ? value.split('').join(' ') : 'empty'}">${tiles}</div>`;
+    return `<div class="tiles${extra ? ' ' + extra : ''}" data-len="${L}" aria-label="${value ? value.split('').join(' ') : 'empty'}">${tiles}</div>`;
   }
 
   function keypad(zero) {
@@ -346,12 +351,12 @@
         const cls = lv === 'out' ? ' out' : lv === 'locked' ? ' locked' : '';
         return `<div class="t${cls}">${d}</div>`;
       }).join('');
-      const enter = fx.newRow && i === state.history.length - 1 ? ' enter' : '';
-      return `<div class="row${enter}" aria-label="Guess ${i + 1}: ${h.guess.split('').join(' ')}, ${h.score} right">
+      const enter = fx.newRow && i === state.history.length - 1 ? ' enter' : fx.fixedRow === i ? ' fixed' : '';
+      return `<button type="button" class="row${enter}" data-action="open-fix" data-i="${i}" aria-label="Guess ${i + 1}: ${h.guess.split('').join(' ')}, ${h.score} right. Tap to fix the score.">
         <div class="n">${i + 1}</div>
         <div class="rt" data-len="${L}">${tiles}</div>
         <div class="sc"><b>${h.score}</b><small>right</small></div>
-      </div>`;
+      </button>`;
     }).reverse().join('');
     return `<div class="rows">${rows}</div>`;
   }
@@ -378,13 +383,14 @@
           ${ico.eye}<span class="label">My number</span><span class="digits">${'<i></i>'.repeat(r.length)}</span><span class="hint">Hold to peek</span>
         </button>
         ${main}
-        <h2 class="list-title">Your guesses</h2>
+        <div class="list-head"><h2 class="list-title">Your guesses</h2>${state.history.length ? '<span class="list-hint">Tap one to fix its score</span>' : ''}</div>
         ${guessRows()}
       </div>
       <div class="dock">
         <button type="button" class="btn btn-primary" data-action="open-sheet">Make a guess</button>
       </div>
       ${state.sheet ? viewSheet() : ''}
+      ${state.fix ? viewFix() : ''}
       ${state.menu ? viewMenu() : ''}
     </main>`;
   }
@@ -419,6 +425,33 @@
         <div class="sheet-head"><h2 class="display-sm">Guess ${n}</h2>${headBtn}</div>
         ${entryTiles(s.guess, L, fx.pop)}
         ${body}
+      </section>`;
+  }
+
+  function viewFix() {
+    const L = state.rules.length;
+    const f = state.fix;
+    const h = state.history[f.index];
+    const anim = fx.sheetOpen ? ' slide-up' : '';
+    const fade = fx.sheetOpen ? ' fade-in' : '';
+    const cols = L > 8 ? Math.ceil(L / 2) : L;
+    const chips = range(L).map((n) =>
+      `<button type="button" class="score${n === h.score ? ' was' : ''}" data-action="fix-score" data-n="${n}" aria-pressed="${f.score === n}" aria-label="${n} right${n === h.score ? ' (what you logged)' : ''}">${n}</button>`).join('');
+    const changed = f.score != null && f.score !== h.score;
+    const note = changed
+      ? `You logged ${h.score}. Save and the coach redoes its sums with ${f.score}.`
+      : `You logged ${h.score}. Tap the score she really meant.`;
+    return `<div class="backdrop${fade}" data-action="close-fix"></div>
+      <section class="sheet${anim}" role="dialog" aria-modal="true" aria-label="Fix guess ${f.index + 1}">
+        <div class="handle"></div>
+        <div class="sheet-head"><h2 class="display-sm">Fix guess ${f.index + 1}</h2>
+          <button type="button" class="icon-btn" data-action="close-fix" aria-label="Close">${ico.close}</button></div>
+        ${entryTiles(h.guess, L, undefined, 'locked')}
+        <div class="rule"></div>
+        <div class="ask" id="fix-ask">How many were really right?</div>
+        <div class="scores" role="group" aria-labelledby="fix-ask" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))">${chips}</div>
+        <div class="score-note">${note}</div>
+        <button type="button" class="btn btn-dark" data-action="save-fix"${changed ? '' : ' disabled'}>Save fix</button>
       </section>`;
   }
 
@@ -526,7 +559,8 @@
     app.innerHTML = html;
     const ended = state.screen === 'won' || state.screen === 'lost';
     document.body.style.background = ended ? '#03203D' : '';
-    if (ended) toastEl.classList.remove('show');
+    // A panel covers the spot where messages appear, so clear any message when one is open.
+    if (ended || state.sheet || state.fix || state.menu) toastEl.classList.remove('show');
     const sc = document.getElementById('game-scroll');
     if (sc) sc.scrollTop = fx.toTop ? 0 : keepScroll;
     if (fx.countFrom != null) tweenCount(fx.countFrom);
@@ -582,6 +616,12 @@
     }
   }
 
+  function applyFix(index, to) {
+    const history = state.history.map((h, i) => (i === index ? { guess: h.guess, score: to } : h));
+    set({ history, fix: null }, { fixedRow: index });
+    showToast(`Guess ${index + 1} fixed`);
+  }
+
   const actions = {
     length(el) {
       const n = +el.dataset.n;
@@ -601,15 +641,15 @@
     lock() {
       if (state.draft.length !== state.rules.length) return;
       analysis = null;
-      set({ screen: 'game', secret: state.draft, draft: '', history: [], sheet: null, menu: null, lostCount: null }, { enter: true, toTop: true });
+      set({ screen: 'game', secret: state.draft, draft: '', history: [], sheet: null, fix: null, menu: null, lostCount: null }, { enter: true, toTop: true });
     },
     'toggle-clue'() { set({ clue: !state.clue }); },
-    menu() { set({ menu: 'main' }, { menuOpen: true }); },
+    menu() { set({ menu: 'main', fix: null }, { menuOpen: true }); },
     'close-menu'() { set({ menu: null }); },
     'confirm-new'() { set({ menu: 'confirm-new' }); },
     'new-game'() {
       analysis = null;
-      set({ screen: 'rules', secret: '', draft: '', history: [], sheet: null, menu: null, lostCount: null });
+      set({ screen: 'rules', secret: '', draft: '', history: [], sheet: null, fix: null, menu: null, lostCount: null });
     },
     undo() {
       if (!state.history.length) return;
@@ -622,12 +662,12 @@
     },
     'open-sheet'() {
       rating = null;
-      set({ sheet: { guess: '', score: null, editing: false } }, { sheetOpen: true });
+      set({ sheet: { guess: '', score: null, editing: false }, fix: null }, { sheetOpen: true });
     },
     'use-suggestion'() {
       if (!analysis || !analysis.suggestion) return;
       rating = null;
-      set({ sheet: { guess: analysis.suggestion.guess, score: null, editing: false } }, { sheetOpen: true });
+      set({ sheet: { guess: analysis.suggestion.guess, score: null, editing: false }, fix: null }, { sheetOpen: true });
     },
     'close-sheet'() {
       if (state.menu) { set({ menu: null }); return; }
@@ -636,6 +676,18 @@
     'edit-guess'() { set({ sheet: Object.assign({}, state.sheet, { editing: true, score: null }) }); },
     'done-editing'() { set({ sheet: Object.assign({}, state.sheet, { editing: false }) }); },
     score(el) { set({ sheet: Object.assign({}, state.sheet, { score: +el.dataset.n }) }); },
+    'open-fix'(el) {
+      const index = +el.dataset.i;
+      if (!(index >= 0 && index < state.history.length)) return;
+      set({ fix: { index, score: null } }, { sheetOpen: true });
+    },
+    'fix-score'(el) { if (state.fix) set({ fix: Object.assign({}, state.fix, { score: +el.dataset.n }) }); },
+    'close-fix'() { set({ fix: null }); },
+    'save-fix'() {
+      const f = state.fix;
+      if (!f || f.score == null || f.score === state.history[f.index].score) return;
+      applyFix(f.index, f.score);
+    },
     log() {
       const s = state.sheet;
       if (!s || s.score == null || s.guess.length !== state.rules.length) return;
@@ -649,11 +701,11 @@
     },
     rematch() {
       analysis = null;
-      set({ screen: 'secret', secret: '', draft: '', history: [], sheet: null, menu: null, lostCount: null });
+      set({ screen: 'secret', secret: '', draft: '', history: [], sheet: null, fix: null, menu: null, lostCount: null });
     },
     'to-rules-new'() {
       analysis = null;
-      set({ screen: 'rules', secret: '', draft: '', history: [], sheet: null, menu: null, lostCount: null });
+      set({ screen: 'rules', secret: '', draft: '', history: [], sheet: null, fix: null, menu: null, lostCount: null });
     }
   };
 
@@ -696,6 +748,7 @@
       typeDigit('back');
     } else if (e.key === 'Escape' && state.screen === 'game') {
       if (state.menu) set({ menu: null });
+      else if (state.fix) set({ fix: null });
       else if (state.sheet) set({ sheet: null });
     }
   });
