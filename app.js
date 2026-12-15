@@ -61,7 +61,11 @@
     if (localCache.key !== key) Object.assign(localCache, { key, model: Solver.createModel(msg.rules, msg.history) });
     const m = localCache.model;
     if (msg.type === 'analyze') {
-      return { count: m.count, total: m.total, odds: m.odds, suggestion: Solver.suggest(m, msg.rules, msg.history) };
+      return {
+        count: m.count, total: m.total, odds: m.odds,
+        suggestion: Solver.suggest(m, msg.rules, msg.history),
+        fixes: m.count ? [] : Solver.fixes(msg.rules, msg.history)
+      };
     }
     return { rating: Solver.rate(m, msg.rules, msg.history, msg.guess) };
   }

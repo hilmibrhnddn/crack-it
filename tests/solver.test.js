@@ -250,3 +250,107 @@ test('nine-digit games stay fast', () => {
   assert.match(s.guess, /^[0-9]{9}$/);
   assert.ok(ms < 4000, `took ${ms} ms`);
 });
+
+// ---- fixing a misheard score ----
+function bruteFixes(rules, history) {
+  const all = allNumbers(rules);
+  const out = [];
+  history.forEach((h, i) => {
+    for (let to = 0; to < rules.length; to++) {
+      if (to === h.score) continue;
+      const count = all.filter((s) => history.every((x, j) => exact(x.guess, s) === (j === i ? to : x.score))).length;
+      if (count > 0) out.push({ index: i, from: h.score, to, count });
+    }
+  });
+  return out.sort((a, b) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from) || a.index - b.index || a.to - b.to);
+}
+
+// A game whose notes no longer fit because `wrong` scores were misheard by one.
+function misheardGame(rules, rand, turns, wrong) {
+  for (;;) {
+    const { history } = randomHistory(rules, rand, turns);
+    if (history.some((h) => h.score === rules.length)) continue;
+    const bad = history.map((h) => ({ guess: h.guess, score: h.score }));
+    const picked = new Set();
+    while (picked.size < wrong) picked.add(Math.floor(rand() * bad.length));
+    for (const i of picked) {
+      const s = bad[i].score;
+      bad[i].score = s === 0 ? 1 : s === rules.length - 1 ? s - 1 : s + (rand() < 0.5 ? -1 : 1);
+    }
+    if (bruteConsistent(rules, bad).length === 0) return bad;
+  }
+}
+
+test('fixes matches brute force on notes that no longer fit', () => {
+  const rand = Solver.rng(77);
+  for (let k = 0; k < 30; k++) {
+    const rules = { length: 4, zero: k % 2 === 0 };
+    const history = misheardGame(rules, rand, 6, 1);
+    const expected = bruteFixes(rules, history);
+    assert.deepEqual(Solver.fixes(rules, history, Infinity), expected);
+    assert.deepEqual(Solver.fixes(rules, history), expected.slice(0, 4));
+  }
+});
+
+test('fixes finds the score that was really misheard', () => {
+  const rules = { length: 7, zero: true };
+  const history = [
+    { guess: '1234567', score: 1 },
+    { guess: '5551111', score: 3 }, // really 2
+    { guess: '0987654', score: 0 },
+    { guess: '3376402', score: 2 },
+    { guess: '3354112', score: 0 },
+    { guess: '4536501', score: 1 },
+    { guess: '5271421', score: 5 },
+    { guess: '5071461', score: 4 },
+    { guess: '5571427', score: 3 }
+  ];
+  assert.equal(Solver.createModel(rules, history).count, 0);
+  const fixes = Solver.fixes(rules, history);
+  assert.deepEqual(fixes.map((f) => [f.index, f.from, f.to]), [[1, 3, 2], [3, 2, 1], [4, 0, 1], [5, 1, 2]]);
+  assert.equal(fixes[0].count, 55);
+});
+
+test('fixes never suggests a full score', () => {
+  const rules = { length: 3, zero: true };
+  const history = [{ guess: '456', score: 2 }, { guess: '457', score: 0 }];
+  assert.equal(bruteConsistent(rules, history).length, 0);
+  // "All 3 right on guess 2" would fit, but that would have been a win, so it is never offered.
+  assert.equal(bruteConsistent(rules, [history[0], { guess: '457', score: 3 }]).length, 1);
+  const fixes = Solver.fixes(rules, history, Infinity);
+  assert.ok(fixes.length > 0);
+  for (const f of fixes) assert.ok(f.to < rules.length);
+});
+
+test('fixes is empty when no single change helps', () => {
+  const rand = Solver.rng(11);
+  const rules = { length: 3, zero: true };
+  let history = null;
+  for (let tries = 0; tries < 5000 && !history; tries++) {
+    const h = misheardGame(rules, rand, 8, 2);
+    if (bruteFixes(rules, h).length === 0) history = h;
+  }
+  assert.ok(history, 'no example found');
+  assert.deepEqual(Solver.fixes(rules, history), []);
+});
+
+test('fixes stays fast at nine digits', () => {
+  const rules = { length: 9, zero: true };
+  const rand = Solver.rng(51);
+  const her = randomNumber(rules, rand);
+  const history = [];
+  let m = Solver.createModel(rules, history);
+  for (let t = 0; t < 16 && m.count > 0; t++) {
+    const g = Solver.suggest(m, rules, history).guess;
+    let s = exact(g, her);
+    if (s === rules.length) break;
+    if (t === 1) s = s > 0 ? s - 1 : s + 1;
+    history.push({ guess: g, score: s });
+    m = Solver.createModel(rules, history);
+  }
+  const t0 = Date.now();
+  const fixes = Solver.fixes(rules, history);
+  const ms = Date.now() - t0;
+  assert.ok(Array.isArray(fixes));
+  assert.ok(ms < 1000, `took ${ms} ms`);
+});

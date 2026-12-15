@@ -18,7 +18,8 @@ self.onmessage = function (e) {
       count: model.count,
       total: model.total,
       odds: model.odds,
-      suggestion: Solver.suggest(model, rules, history)
+      suggestion: Solver.suggest(model, rules, history),
+      fixes: model.count ? [] : Solver.fixes(rules, history)
     });
   } else if (type === 'rate') {
     self.postMessage({ id, rating: Solver.rate(model, rules, history, guess) });

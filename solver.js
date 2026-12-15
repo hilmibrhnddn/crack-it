@@ -342,7 +342,23 @@
     return { fits, repeat, strength, expectedLeft: r.expectedLeft };
   }
 
-  const Solver = { score, rng, createModel, suggest, rate };
+  // When no number fits the notes, which single score, if she'd said something else, would make them fit?
+  // A full score is never offered: that guess would have won the game.
+  function fixes(rules, history, limit = 4) {
+    const out = [];
+    history.forEach((h, i) => {
+      for (let to = 0; to < rules.length; to++) {
+        if (to === h.score) continue;
+        const alt = history.map((x, j) => (j === i ? { guess: x.guess, score: to } : x));
+        const count = createModel(rules, alt).count;
+        if (count > 0) out.push({ index: i, from: h.score, to, count });
+      }
+    });
+    out.sort((a, b) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from) || a.index - b.index || a.to - b.to);
+    return out.slice(0, limit);
+  }
+
+  const Solver = { score, rng, createModel, suggest, rate, fixes };
   if (typeof module !== 'undefined' && module.exports) module.exports = Solver;
   else root.Solver = Solver;
 })(typeof self !== 'undefined' ? self : this);
